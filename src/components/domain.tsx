@@ -246,6 +246,8 @@ const ACTION_META: Record<string, { icon: React.ReactNode; text: string; tone?: 
   'server.settings': { icon: <Settings />, text: 'changed server settings' },
   'server.properties': { icon: <Settings />, text: 'edited server.properties' },
   'server.add': { icon: <Box />, text: 'added a server', tone: 'text-ok' },
+  'server.create': { icon: <Box />, text: 'created a new server', tone: 'text-ok' },
+  'server.install_failed': { icon: <Skull />, text: 'server install failed', tone: 'text-bad' },
   'server.remove': { icon: <Trash2 />, text: 'removed a server', tone: 'text-bad' },
   'server.eula': { icon: <FileText />, text: 'accepted the EULA' },
   'server.rcon_on': { icon: <Terminal />, text: 'enabled RCON' },

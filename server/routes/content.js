@@ -11,6 +11,7 @@ const detect = require('../detect');
 const properties = require('../properties');
 const backups = require('../backups');
 const zipmeta = require('../zipmeta');
+const creator = require('../creator');
 const { safeResolve, httpError, run } = require('../util');
 
 const r = express.Router();
@@ -169,6 +170,50 @@ r.post('/servers/:id/addons/upload', g('addons.manage'), upload.array('files', 3
   } finally { cleanup(req.files); }
 });
 
+// Add an uploaded .mrpack's server-side mods and config overrides to this (modded) server.
+// Runs in the background like server creation, so big packs don't hit proxy timeouts; progress goes to the console.
+r.post('/servers/:id/addons/mrpack', g('addons.manage'), upload.single('mrpack'), (req, res) => {
+  const s = req.server;
+  const rt = manager.get(s.id);
+  let started = false;
+  try {
+    if (!req.file) throw httpError(400, 'No file uploaded');
+    if (rt.busy) throw httpError(409, `Server is busy: ${rt.busy}`);
+    const pack = creator.readMrpack(req.file.path);
+    const { info, sub } = addonDir(s);
+    const have = { NeoForge: 'neoforge', Forge: 'forge', Fabric: 'fabric' }[info.software];
+    if (!have) throw httpError(400, `Modpacks need a NeoForge, Forge or Fabric server, and this one runs ${info.software}`);
+    if (have !== pack.type) throw httpError(400, `${pack.name} needs ${creator.SOFTWARE[pack.type]}, but this server runs ${info.software}`);
+    if (info.mcVersion && info.mcVersion !== pack.mcVersion) throw httpError(400, `${pack.name} is for Minecraft ${pack.mcVersion}, but this server runs ${info.mcVersion}`);
+    rt.busy = `Installing ${pack.name}`;
+    store.logActivity(actor(req), 'addon.modpack', s.id, pack.name);
+    res.json({ ok: true, name: pack.name });
+    started = true;
+
+    const log = t => manager.panelLog(s.id, t);
+    const modsDir = path.join(s.dir, sub);
+    const jars = () => { try { return fs.readdirSync(modsDir).filter(f => /\.jar$/i.test(f)); } catch { return []; } };
+    const idOf = f => zipmeta.meta(path.join(modsDir, f))?.id;
+    (async () => {
+      log(`Installing modpack ${pack.name} (${pack.mcVersion})…`);
+      if (info.loaderVersion && pack.loader && info.loaderVersion !== pack.loader) log(`Note: the pack was made for ${info.software} ${pack.loader}; this server has ${info.loaderVersion}.`);
+      const before = jars();
+      await creator.applyMrpack(s.dir, req.file.path, pack, TMP, log);
+      // Two versions of one mod crash the server: disable the copy that was already here.
+      const added = new Set(jars().filter(f => !before.includes(f)).map(idOf).filter(Boolean));
+      for (const f of before) {
+        if (added.has(idOf(f))) { fs.renameSync(path.join(modsDir, f), path.join(modsDir, f + '.disabled')); log(`  Disabled ${f}: the pack brings its own version`); }
+      }
+      log(`✓ ${pack.name} is installed.${rt.pid ? ' Restart the server to load it.' : ''}`);
+    })().catch(e => {
+      log(`✗ Modpack install failed: ${e.message}`);
+      store.logActivity('system', 'addon.modpack_failed', s.id, e.message.split('\n')[0]);
+    }).finally(() => { rt.busy = null; cleanup(req.file); });
+  } finally {
+    if (!started) cleanup(req.file);
+  }
+});
+
 r.post('/servers/:id/addons/toggle', g('addons.manage'), (req, res) => {
   const { sub } = addonDir(req.server);
   const file = path.basename(String(req.body?.file || ''));
@@ -279,7 +324,8 @@ function worldGroups(dir) {
 
 r.get('/servers/:id/worlds', g('worlds.manage'), async (req, res) => {
   const s = req.server;
-  const active = properties.read(s.dir)['level-name'] || 'world';
+  const props = properties.read(s.dir);
+  const active = props['level-name'] || 'world';
   const groups = worldGroups(s.dir);
   const worlds = await Promise.all(groups.map(async w => {
     const sizes = await Promise.all(w.folders.map(f => dirSize(path.join(s.dir, f))));
@@ -287,7 +333,17 @@ r.get('/servers/:id/worlds', g('worlds.manage'), async (req, res) => {
     try { modified = fs.statSync(path.join(s.dir, w.name, 'level.dat')).mtimeMs; } catch {}
     return { name: w.name, folders: w.folders, size: sizes.reduce((a, b) => a + b, 0), modified, active: w.name === active };
   }));
-  res.json({ active, worlds, running: !!manager.get(s.id).pid });
+  res.json({ active, seed: props['level-seed'] || '', worlds, running: !!manager.get(s.id).pid });
+});
+
+// Point level-name at a fresh folder; the server generates it with level-seed on its next start.
+r.post('/servers/:id/worlds/create', g('worlds.manage'), (req, res) => {
+  const name = String(req.body?.name || '').trim().replace(/[^\w.-]+/g, '_').slice(0, 48);
+  if (!name) throw httpError(400, 'Give the world a folder name');
+  if (fs.existsSync(path.join(req.server.dir, name))) throw httpError(409, 'A folder with that name already exists');
+  properties.write(req.server.dir, { 'level-name': name });
+  store.logActivity(actor(req), 'world.create', req.server.id, name);
+  res.json({ ok: true, name, restartRequired: !!manager.get(req.server.id).pid });
 });
 
 r.post('/servers/:id/worlds/activate', g('worlds.manage'), (req, res) => {
@@ -299,27 +355,17 @@ r.post('/servers/:id/worlds/activate', g('worlds.manage'), (req, res) => {
 });
 
 r.post('/servers/:id/worlds/upload', g('worlds.manage'), upload.single('world'), async (req, res) => {
-  const tmp = path.join(TMP, `world-${Date.now()}`);
   try {
     if (!req.file) throw httpError(400, 'No file uploaded');
     const name = String(req.body?.name || '').trim().replace(/[^\w.-]+/g, '_').slice(0, 48);
     if (!name) throw httpError(400, 'Give the world a folder name');
     const dest = path.join(req.server.dir, name);
     if (fs.existsSync(dest)) throw httpError(409, 'A folder with that name already exists');
-    fs.mkdirSync(tmp, { recursive: true });
-    const r2 = await run('unzip', ['-q', req.file.path, '-d', tmp]);
-    if (r2.code > 1) throw httpError(400, 'Could not read that zip file');
-    // Find the folder that holds level.dat (zip root or one level down).
-    let src = null;
-    if (fs.existsSync(path.join(tmp, 'level.dat'))) src = tmp;
-    else for (const e of fs.readdirSync(tmp, { withFileTypes: true })) if (e.isDirectory() && fs.existsSync(path.join(tmp, e.name, 'level.dat'))) { src = path.join(tmp, e.name); break; }
-    if (!src) throw httpError(400, 'No level.dat found — is this a Minecraft world?');
-    fs.renameSync(src, dest);
+    await creator.extractWorld(req.file.path, dest, TMP);
     store.logActivity(actor(req), 'world.upload', req.server.id, name);
     res.json({ ok: true, name });
   } finally {
     cleanup(req.file);
-    fs.rm(tmp, { recursive: true, force: true }, () => {});
   }
 });
 

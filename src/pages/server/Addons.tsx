@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Box, Check, Download, Info, Package, Plug, Search, Trash2, Upload } from 'lucide-react'
+import { Box, Check, Download, Info, Package, PackagePlus, Plug, Search, Trash2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, q } from '@/lib/api'
 import { useApi } from '@/lib/hooks'
@@ -80,7 +80,12 @@ export default function Addons() {
   const [upload, setUpload] = useState<number | null>(null)
   const [changed, setChanged] = useState(false)
   const input = useRef<HTMLInputElement>(null)
+  const packInput = useRef<HTMLInputElement>(null)
   const confirm = useConfirm()
+  // A modpack installs in the background: refresh the list when the server stops being busy.
+  const busy = server.runtime.busy
+  const wasBusy = useRef(false)
+  useEffect(() => { if (wasBusy.current && !busy) reload(true); wasBusy.current = !!busy }, [busy, reload])
   const kind = data?.kind || (server.addonsDir === 'plugins' ? 'plugin' : 'mod')
   const noun = kind === 'plugin' ? 'plugin' : 'mod'
 
@@ -107,6 +112,15 @@ export default function Addons() {
     try { const r = await api.upload<{ saved: string[] }>(`/servers/${server.id}/addons/upload`, form, setUpload); toast.success(`Added ${r.saved.length} ${noun}${r.saved.length > 1 ? 's' : ''}`); setChanged(true); reload(true) } catch (e) { errorToast(e) } finally { setUpload(null) }
   }
 
+  const installPack = async (f: File) => {
+    if (!(await confirm({ title: `Install ${f.name}?`, confirmText: 'Install modpack', tone: 'primary',
+      body: 'The pack’s server-side mods are added to /mods and its config files replace ones with the same name. Older copies of mods the pack includes are disabled. Make a backup first if you might want to undo this.' }))) return
+    const form = new FormData()
+    form.append('mrpack', f)
+    setUpload(0)
+    try { const r = await api.upload<{ name: string }>(`/servers/${server.id}/addons/mrpack`, form, setUpload); toast.success(`Installing ${r.name}…`, { description: 'Progress is shown in the Console tab.' }); setChanged(true) } catch (e) { errorToast(e) } finally { setUpload(null) }
+  }
+
   const enabledCount = data?.items.filter(a => a.enabled).length ?? 0
   return (
     <div className="space-y-4">
@@ -119,6 +133,10 @@ export default function Addons() {
             <Segmented size="sm" value={show} onChange={setShow} options={[{ value: 'all', label: 'All' }, { value: 'enabled', label: 'On' }, { value: 'disabled', label: 'Off' }]} />
             <Button size="sm" variant="primary" icon={<Upload />} onClick={() => input.current?.click()}>Upload .jar</Button>
             <input ref={input} type="file" accept=".jar" multiple hidden onChange={e => { if (e.target.files) doUpload(e.target.files); e.target.value = '' }} />
+            {kind === 'mod' && <>
+              <Button size="sm" icon={<PackagePlus />} disabled={!!busy} onClick={() => packInput.current?.click()}>Upload .mrpack</Button>
+              <input ref={packInput} type="file" accept=".mrpack" hidden onChange={e => { const f = e.target.files?.[0]; if (f) installPack(f); e.target.value = '' }} />
+            </>}
           </>}
         </div>
         {upload !== null && <div className="border-b border-line px-4 py-2"><Progress value={upload} /></div>}

@@ -18,8 +18,10 @@ function parseCookies(header) {
   return out;
 }
 
+// Cloudflare sets cf-connecting-ip itself; x-forwarded-for's first entry can be
+// supplied by the client, so it is only a fallback for other proxies.
 function clientIp(req) {
-  const fwd = req.headers['x-forwarded-for'] || req.headers['cf-connecting-ip'] || req.headers['x-real-ip'];
+  const fwd = req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for'] || req.headers['x-real-ip'];
   return (fwd ? String(fwd).split(',')[0] : req.socket.remoteAddress || '').replace(/^::ffff:/, '');
 }
 

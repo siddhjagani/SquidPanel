@@ -49,7 +49,7 @@ export function joinAddress(s: Pick<Server, 'address' | 'runtime'>): string | nu
 }
 
 export interface Host {
-  hostname: string; platform: string; arch: string; cpuModel: string; cores: number; cpu: number
+  label: string; hostname: string; platform: string; arch: string; cpuModel: string; cores: number; cpu: number
   memTotal: number; memFree: number; uptime: number; load: number[]; disk: { total: number; free: number } | null
   panel: { version: string; node: string; uptime: number; dataDir: string }
 }

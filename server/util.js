@@ -35,13 +35,13 @@ function safeResolve(root, rel = '') {
   const cleaned = String(rel || '').replace(/\\/g, '/').replace(/^\/+/, '');
   const target = path.resolve(base, cleaned);
   if (target !== base && !target.startsWith(base + path.sep)) throw httpError(400, 'Path escapes the server folder');
-  // If it exists, verify its real path too (symlink escape).
-  try {
-    const real = fs.realpathSync(target);
-    if (real !== base && !real.startsWith(base + path.sep)) throw httpError(400, 'Path escapes the server folder');
-  } catch (e) {
-    if (e.status) throw e;
-  }
+  // Verify the real path of the deepest part that exists (symlink escape), so a new file can't land
+  // outside through a linked folder; a dangling link fails realpath and is refused.
+  let p = target;
+  for (;;) { try { fs.lstatSync(p); break; } catch { p = path.dirname(p); } }
+  let real;
+  try { real = fs.realpathSync(p); } catch { throw httpError(400, 'Path escapes the server folder'); }
+  if (real !== base && !real.startsWith(base + path.sep)) throw httpError(400, 'Path escapes the server folder');
   return target;
 }
 

@@ -77,6 +77,7 @@ export default function ServerLayout() {
       <div className="mx-auto w-full max-w-[1280px] flex-1 px-5 py-6 lg:px-8">
         <div className="space-y-3 empty:hidden [&:not(:empty)]:mb-6">
           {server.missing && <Callout tone="bad" icon={<AlertTriangle />} title="Server folder not found">The folder <span className="font-mono">{server.dir || 'for this server'}</span> no longer exists on this Mac.</Callout>}
+          {rt.busy && !rt.job && <Callout tone="brand" icon={<Loader2 className="animate-spin" />} title={`${rt.busy}…`}>Progress is shown in the Console tab.</Callout>}
           {rt.job && (
             <Callout tone={rt.job.status === 'error' ? 'bad' : rt.job.status === 'done' ? 'ok' : 'brand'} icon={rt.job.status === 'running' ? <Loader2 className="animate-spin" /> : <Archive />}
               title={`${rt.job.type === 'restore' ? 'Restore' : 'Backup'}: ${rt.job.step}`}>

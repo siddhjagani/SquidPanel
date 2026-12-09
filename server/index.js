@@ -14,6 +14,7 @@ const manager = require('./manager');
 const backups = require('./backups');
 const servers = require('./routes/servers');
 const system = require('./routes/system');
+const visitors = require('./visitors');
 
 const PORT = parseInt(process.env.PORT, 10) || 3333;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -21,6 +22,7 @@ const HOST = process.env.HOST || '0.0.0.0';
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 'loopback');
+app.use(visitors.middleware);
 app.use(express.json({ limit: '8mb' }));
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -61,9 +63,10 @@ const wss = new WebSocketServer({ noServer: true });
 const clients = new Set();
 
 server.on('upgrade', (req, socket, head) => {
-  if (!req.url.startsWith('/ws')) return socket.destroy();
+  if (!req.url.startsWith('/ws')) { visitors.upgrade(req, 'rejected'); return socket.destroy(); }
   const found = auth.sessionFromRequest(req);
-  if (!found) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); return socket.destroy(); }
+  if (!found) { visitors.upgrade(req, 401); socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); return socket.destroy(); }
+  visitors.upgrade(req, 101, found.user.username);
   wss.handleUpgrade(req, socket, head, ws => {
     ws.userId = found.user.id;
     ws.sessionId = found.session.id;
