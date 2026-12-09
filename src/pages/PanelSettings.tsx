@@ -8,6 +8,7 @@ import { useServers } from '@/lib/servers'
 import { bytes, duration } from '@/lib/format'
 import { Badge, Button, Callout, Card, CardHeader, CopyButton, Dialog, Empty, Field, Input, PageHeader, Skeleton, ToggleRow, errorToast } from '@/components/ui'
 import { cn } from '@/lib/format'
+import { CreateServerButton } from '@/components/CreateServer'
 
 interface Found { dir: string; name: string; software: string; mcVersion: string; port: number; launch: string }
 interface Runtime { path: string; version: string; major: number; vendor: string; bundled: boolean }
@@ -87,7 +88,7 @@ export default function PanelSettings() {
       <div className="space-y-6">
         <Card>
           <CardHeader title="Add servers" description="SquidPanel scans these folders for Minecraft servers." icon={<FolderSearch />}
-            actions={<><Button size="sm" variant="ghost" icon={<RefreshCw />} onClick={() => discover.reload()}>Rescan</Button><Button size="sm" icon={<Plus />} onClick={() => setManual({ dir: '', name: '', address: '' })}>Add by path</Button></>} />
+            actions={<><Button size="sm" variant="ghost" icon={<RefreshCw />} onClick={() => discover.reload()}>Rescan</Button><Button size="sm" icon={<Plus />} onClick={() => setManual({ dir: '', name: '', address: '' })}>Add by path</Button><CreateServerButton size="sm" variant="primary" /></>} />
           <div className="p-5">
             <div className="mb-4 flex flex-wrap items-center gap-2">
               {(s?.scanDirs || []).map(d => (

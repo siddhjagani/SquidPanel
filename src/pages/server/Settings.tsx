@@ -32,6 +32,7 @@ const GAME_FIELDS: { key: string; label: string; type: 'text' | 'number' | 'bool
   { key: 'view-distance', label: 'View distance', type: 'number', help: 'Chunks. Lower = less CPU/RAM.' },
   { key: 'simulation-distance', label: 'Simulation distance', type: 'number' },
   { key: 'spawn-protection', label: 'Spawn protection radius', type: 'number' },
+  { key: 'level-seed', label: 'World seed', type: 'text', help: 'Used when a new world is generated. Empty = random.' },
   { key: 'server-port', label: 'Server port', type: 'number', help: 'Your tunnel (e.g. playit) must point at this port.' },
   { key: 'pvp', label: 'PvP', type: 'bool' },
   { key: 'online-mode', label: 'Online mode', type: 'bool', help: 'Verify accounts with Mojang. Off allows cracked/offline players.' },

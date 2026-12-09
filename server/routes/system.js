@@ -7,6 +7,7 @@ const rbac = require('../rbac');
 const auth = require('../auth');
 const java = require('../java');
 const playit = require('../playit');
+const visitors = require('../visitors');
 const { version } = require('../../package.json');
 const { run } = require('../util');
 
@@ -51,7 +52,8 @@ function host() {
     disk = { total: st.blocks * st.bsize, free: st.bavail * st.bsize };
   } catch {}
   return {
-    hostname: process.env.SQUIDPANEL_HOST_LABEL || os.hostname().replace(/\.local$/, ''), platform: `${os.type()} ${os.release()}`, arch: os.arch(),
+    label: process.env.SQUIDPANEL_HOST_LABEL || 'Host',
+    hostname: os.hostname().replace(/\.local$/, ''), platform: `${os.type()} ${os.release()}`, arch: os.arch(),
     cpuModel: os.cpus()[0]?.model || '', cores: os.cpus().length, cpu: hostCpu,
     memTotal: os.totalmem(), memFree: memAvailable ?? os.freemem(), uptime: os.uptime(), load: os.loadavg(), disk,
     panel: { version, node: process.version, uptime: process.uptime(), dataDir: store.DATA_DIR },
@@ -78,6 +80,12 @@ r.patch('/system/settings', auth.requireAdmin, (req, res) => {
   store.save();
   store.logActivity(req.user.username, 'panel.settings', null, Object.keys(req.body || {}).join(', '));
   res.json({ ok: true, settings: s });
+});
+
+// Visitor log (admins only): ?ip=, ?user=, ?limit= (max 5000).
+r.get('/system/visitors', auth.requireAdmin, (req, res) => {
+  const limit = Math.min(5000, parseInt(req.query.limit, 10) || 500);
+  res.json(visitors.read({ limit, ip: req.query.ip ? String(req.query.ip) : undefined, user: req.query.user ? String(req.query.user) : undefined }));
 });
 
 r.get('/activity', (req, res) => {

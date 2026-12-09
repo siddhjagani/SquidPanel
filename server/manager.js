@@ -267,7 +267,7 @@ async function start(id, actor = 'system') {
   child.on('error', err => { rt.lastExitCode = -1; panelLog(rt, `Failed to launch: ${err.message}`); });
 
   Object.assign(rt, {
-    mode: 'managed', pid: child.pid, startedAt: Date.now(), onlineAt: null, stopRequested: false, fifo,
+    mode: 'managed', pid: child.pid, startedAt: Date.now(), onlineAt: null, stopRequested: false, fifo, lastCrash: null,
     players: new Map(), idleSince: null, logs: [], stats: [], lastExitCode: null, tail: { file: logFile, pos: 0, partial: '' },
   });
   rt.stopTimers.forEach(clearTimeout); rt.stopTimers = [];
@@ -425,7 +425,7 @@ async function adoptScan(snap) {
     try { real = fs.realpathSync(s.dir); } catch { continue; }
     const hit = javas.find(p => cwdCache.get(p.pid) === real);
     if (!hit) continue;
-    Object.assign(rt, { mode: 'external', pid: hit.pid, startedAt: Date.now() - hit.etime * 1000, stopRequested: false, players: new Map(), fifo: null });
+    Object.assign(rt, { mode: 'external', pid: hit.pid, startedAt: Date.now() - hit.etime * 1000, stopRequested: false, players: new Map(), fifo: null, lastCrash: null });
     rt.status = 'starting';
     replay(rt, path.join(s.dir, 'logs', 'latest.log'));
     if (rt.status === 'starting' && hit.etime > 240) rt.status = 'online';

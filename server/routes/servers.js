@@ -8,6 +8,10 @@ const auth = require('../auth');
 const manager = require('../manager');
 const detect = require('../detect');
 const properties = require('../properties');
+const os = require('os');
+const multer = require('multer');
+const creator = require('../creator');
+const proc = require('../proc');
 const { slugify, httpError } = require('../util');
 
 const r = express.Router();
@@ -17,9 +21,9 @@ const actor = req => req.user.username;
 
 const COLORS = ['emerald', 'sky', 'violet', 'amber', 'rose', 'teal', 'indigo', 'lime'];
 
-function newServer(dir, name, address) {
+function newServer(dir, name, address, { installing } = {}) {
   const info = detect.inspect(dir);
-  if (!info.valid) throw httpError(400, 'That folder does not look like a Minecraft server (no server jar or run script found)');
+  if (!info.valid && !installing) throw httpError(400, 'That folder does not look like a Minecraft server (no server jar or run script found)');
   const d = store.get();
   let real;
   try { real = fs.realpathSync(dir); } catch { throw httpError(400, 'Folder not found'); }
@@ -81,6 +85,95 @@ r.post('/servers', auth.requireAdmin, (req, res) => {
   const s = newServer(String(dir).replace(/^~(?=\/)/, require('os').homedir()), name, address);
   store.logActivity(actor(req), 'server.add', s.id, s.dir);
   res.json({ ok: true, server: view(s, req.user) });
+});
+
+// ---------- create a brand-new server ----------
+async function freePort() {
+  const used = new Set(store.get().servers.map(s => parseInt(properties.read(s.dir)['server-port'], 10)));
+  for (const p of (await proc.listeners()).keys()) used.add(p);
+  let port = 25565;
+  while (used.has(port)) port++;
+  return port;
+}
+
+r.get('/servers/create/versions', auth.requireAdmin, async (req, res) => {
+  res.json({ versions: (await creator.versions(String(req.query.type), req.query.project && String(req.query.project))).map(({ id, label }) => ({ id, label })), port: await freePort() });
+});
+
+r.get('/servers/create/modpacks', auth.requireAdmin, async (req, res) => {
+  res.json({ hits: await creator.modpacks(String(req.query.q || '').slice(0, 100)) });
+});
+
+const TMP = path.join(store.DATA_DIR, 'tmp');
+fs.mkdirSync(TMP, { recursive: true });
+const upload = multer({ dest: TMP, limits: { fileSize: 8 * 1024 * 1024 * 1024 } });
+
+r.post('/servers/create', auth.requireAdmin, upload.fields([{ name: 'world', maxCount: 1 }, { name: 'mrpack', maxCount: 1 }]), async (req, res) => {
+  const b = req.body || {};
+  const zip = req.files?.world?.[0]?.path;
+  const mrpack = req.files?.mrpack?.[0]?.path;
+  const tidy = () => { for (const f of [zip, mrpack]) if (f) fs.rm(f, { force: true }, () => {}); };
+  try {
+    const type = String(b.type);
+    const name = String(b.name || '').trim().slice(0, 48);
+    const folder = name.replace(/[/\\:]+/g, '-').replace(/^\.+/, '');
+    if (!folder) throw httpError(400, 'Give the server a name');
+    if (type === 'modpack' && !b.project && !mrpack) throw httpError(400, 'Pick a modpack or upload a .mrpack');
+    const pack = type === 'modpack' && mrpack ? creator.readMrpack(mrpack) : null;
+    if (!pack && !(await creator.versions(type, b.project)).some(v => v.id === b.version)) throw httpError(400, 'Pick a version from the list');
+    if (!/^\d+[MG]$/i.test(b.memory || '')) throw httpError(400, 'Memory must look like 4G');
+    if (b.eula !== 'true') throw httpError(400, 'You must accept the Minecraft EULA');
+    const port = parseInt(b.port, 10);
+    if (!(port >= 1024 && port <= 65535)) throw httpError(400, 'Port must be between 1024 and 65535');
+    const clash = store.get().servers.find(s => parseInt(properties.read(s.dir)['server-port'], 10) === port);
+    if (clash) throw httpError(409, `Port ${port} is already used by ${clash.name}`);
+    const gamemode = ['survival', 'creative', 'adventure', 'spectator'].includes(b.gamemode) ? b.gamemode : 'survival';
+    const difficulty = ['peaceful', 'easy', 'normal', 'hard'].includes(b.difficulty) ? b.difficulty : 'normal';
+    const maxPlayers = Math.max(1, Math.min(1000, parseInt(b.maxPlayers, 10) || 20));
+
+    const base = (store.get().settings.scanDirs || [])[0] || path.join(os.homedir(), 'SquidServers');
+    const dir = path.join(base, folder);
+    if (fs.existsSync(dir)) throw httpError(409, `A folder named "${folder}" already exists in ${base}`);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'eula.txt'), `#Accepted via SquidPanel by ${actor(req)} on ${new Date().toISOString()}\neula=true\n`);
+    properties.write(dir, {
+      'server-port': String(port), motd: name, gamemode, difficulty, 'max-players': String(maxPlayers),
+      'level-seed': String(b.seed || '').replace(/[\r\n]/g, '').slice(0, 64), 'level-name': 'world',
+    });
+
+    const s = newServer(dir, name, '', { installing: true });
+    s.launch.maxRam = b.memory.toUpperCase();
+    s.launch.minRam = parseInt(b.memory, 10) >= 2 && /G$/i.test(b.memory) ? '1G' : s.launch.maxRam;
+    store.save();
+    const rt = manager.get(s.id);
+    rt.busy = type === 'modpack' ? 'Installing modpack' : `Installing ${creator.SOFTWARE[type]} ${b.version}`;
+    store.logActivity(actor(req), 'server.create', s.id, pack ? `Uploaded modpack ${pack.name} (${pack.mcVersion})` : type === 'modpack' ? `Modrinth modpack ${b.project}` : `${creator.SOFTWARE[type]}${type === 'bedrock' ? ' + Geyser' : ''} ${b.version}`);
+    res.json({ ok: true, server: view(s, req.user) });
+
+    // Install in the background; progress shows in the new server's console.
+    (async () => {
+      const log = t => manager.panelLog(s.id, t);
+      try {
+        if (zip) { log('Importing your world…'); await creator.extractWorld(zip, path.join(dir, 'world'), TMP); }
+        if (type === 'modpack') {
+          const p = await creator.installModpack({ dir, project: b.project, version: b.version, file: pack && mrpack, maxRam: s.launch.maxRam, port, tmpRoot: TMP }, log);
+          log(`✓ ${p.name} (${p.software} ${p.mcVersion}) is installed. Press Start to launch it.`);
+        } else {
+          await creator.install({ dir, type, version: b.version, maxRam: s.launch.maxRam, port }, log);
+          log(`✓ ${creator.SOFTWARE[type]} ${b.version} is installed. Press Start to launch it.`);
+        }
+      } catch (e) {
+        log(`✗ Install failed: ${e.message}`);
+        store.logActivity('system', 'server.install_failed', s.id, e.message.split('\n')[0]);
+      } finally {
+        rt.busy = null;
+        tidy();
+      }
+    })();
+  } catch (e) {
+    tidy();
+    throw e;
+  }
 });
 
 r.patch('/servers/:id', g('settings.edit'), (req, res) => {

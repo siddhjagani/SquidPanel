@@ -1,13 +1,14 @@
 import { Link } from 'react-router'
-import { ArrowUpRight, Cpu, HardDrive, MemoryStick, Moon, Plus, Server as ServerIcon2, Timer, Users } from 'lucide-react'
+import { ArrowUpRight, Cpu, HardDrive, MemoryStick, Moon, Server as ServerIcon2, Timer, Users } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
 import { useLive } from '@/lib/live'
 import { useServers } from '@/lib/servers'
 import { useNow } from '@/lib/hooks'
 import { bytes, cn, duration, mb } from '@/lib/format'
 import { joinAddress, type Server } from '@/lib/api'
-import { Badge, Button, Card, CopyButton, Empty, PageHeader, Progress, Skeleton, Stat } from '@/components/ui'
+import { Badge, Card, CopyButton, Empty, PageHeader, Progress, Skeleton, Stat } from '@/components/ui'
 import { PlayerStack, PowerControls, ServerIcon, StatusPill } from '@/components/domain'
+import { CreateServerButton } from '@/components/CreateServer'
 
 function greeting() {
   const h = new Date().getHours()
@@ -100,7 +101,7 @@ export default function Dashboard() {
         eyebrow={new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
         title={`${greeting()}, ${user!.displayName}`}
         description={servers.length ? `${online.length} of ${servers.length} servers online · ${players} player${players === 1 ? '' : 's'} playing` : undefined}
-        actions={isAdmin && <Link to="/settings"><Button icon={<Plus />}>Add server</Button></Link>}
+        actions={isAdmin && <CreateServerButton />}
       />
 
       {isAdmin && host && (
@@ -114,7 +115,7 @@ export default function Dashboard() {
           <Stat label="Disk free" icon={<HardDrive />} value={host.disk ? bytes(host.disk.free) : '—'} sub={host.disk ? `of ${bytes(host.disk.total)}` : undefined}>
             {host.disk && <Progress value={(1 - host.disk.free / host.disk.total) * 100} className="mt-3" tone={host.disk.free / host.disk.total < 0.1 ? 'bad' : 'brand'} />}
           </Stat>
-          <Stat label={host.hostname} icon={<ServerIcon2 />} value={duration(host.uptime * 1000)} sub={`host uptime · panel v${host.panel.version}`} />
+          <Stat label={host.label} icon={<ServerIcon2 />} value={duration(host.uptime * 1000)} sub={`host uptime · panel v${host.panel.version}`} />
         </div>
       )}
 
@@ -129,7 +130,7 @@ export default function Dashboard() {
           <Empty
             icon={<ServerIcon2 />}
             title={isAdmin ? 'No servers yet' : 'No servers shared with you'}
-            action={isAdmin && <Link to="/settings"><Button variant="primary" icon={<Plus />}>Add your first server</Button></Link>}
+            action={isAdmin && <CreateServerButton variant="primary" label="Create your first server" />}
           >
             {isAdmin ? 'Point SquidPanel at a server folder (the one with the server jar or run.sh) and it takes care of the rest.' : 'Ask the owner or an admin to give your account access to a server.'}
           </Empty>

@@ -49,8 +49,7 @@ function inspect(dir) {
     info.software = 'NeoForge';
     const v = ls(neo).filter(x => /^\d/.test(x)).sort(cmpVersion).pop();
     if (v) {
-      const [a, b] = v.split('.').map(Number);
-      info.mcVersion = a >= 26 ? `${a}.${b}` : (b ? `1.${a}.${b}` : `1.${a}`);
+      info.mcVersion = require('./creator').neoToMc(v);
       info.loaderVersion = v;
     }
   } else if (isDir(forge)) {
@@ -71,6 +70,12 @@ function inspect(dir) {
     if (versions.length) info.mcVersion = versions.sort(cmpVersion).pop();
   }
   if (!info.mcVersion) info.mcVersion = versionFromLogs(dir);
+  // Servers created by SquidPanel record their type until their first start leaves traces.
+  try {
+    const mark = JSON.parse(fs.readFileSync(path.join(dir, '.squidpanel.json'), 'utf8'));
+    if (['Unknown', 'Vanilla'].includes(info.software) && mark.software) info.software = mark.software;
+    if (!info.mcVersion && mark.mcVersion) info.mcVersion = mark.mcVersion;
+  } catch {}
 
   info.jar = findJar(dir);
   if (runSh && (info.software === 'NeoForge' || info.software === 'Forge' || !info.jar)) {

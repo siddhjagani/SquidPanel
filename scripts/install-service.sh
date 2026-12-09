@@ -35,7 +35,7 @@ fi
 # Stop a manually started copy of this panel that would hold the port.
 for pid in $(lsof -tiTCP:"$PORT" -sTCP:LISTEN 2>/dev/null || true); do
   if ps -o command= -p "$pid" | grep -q "server/index.js"; then
-    echo "Stopping manually started panel (pid $pid) on port $PORT…"
+    echo "Stopping manually started panel (pid $pid) on port ${PORT}…"
     kill "$pid" 2>/dev/null || true
   fi
 done
@@ -73,6 +73,8 @@ cat > "$PLIST" <<PLIST
 PLIST
 
 launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
+# bootout is asynchronous; bootstrapping before the old job is gone fails with EIO (error 5).
+for _ in $(seq 1 20); do launchctl print "$DOMAIN/$LABEL" >/dev/null 2>&1 || break; sleep 0.5; done
 launchctl bootstrap "$DOMAIN" "$PLIST"
 launchctl kickstart -k "$DOMAIN/$LABEL"
 

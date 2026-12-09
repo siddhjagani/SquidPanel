@@ -27,6 +27,12 @@ SquidPanel is a single, always-on web panel that does that work for you. It work
 
 ## Features
 
+**Create servers in one click**
+- **Vanilla, Paper, Fabric, Forge, NeoForge**: pick any version from the official lists. Forge and NeoForge run their official installers for you.
+- **Bedrock**: a Paper server with Geyser + Floodgate, so phones, consoles and Windows players can join alongside Java players. Mojang's Bedrock server has no macOS build.
+- **Modrinth modpacks**: search, pick a version, and the exact Minecraft + loader the pack needs is installed along with its mods (checksum-verified) and configs.
+- Set the name, memory, port (a free one is suggested), seed, game mode, difficulty and max players, or import an existing world from a `.zip`.
+
 **Run servers**
 - Start, stop, restart and force-kill servers. They start in seconds, with no queue.
 - **Sleep when empty**: a server stops itself after N minutes with no players.
@@ -89,7 +95,7 @@ npm run service:install
 This builds the UI and installs SquidPanel as a **login service**. It starts automatically when you log in and restarts itself if it ever stops.
 
 1. Open **http://localhost:3333** on that machine and create the **owner** account. For safety, the first account can only be created from the machine itself, never over the network.
-2. SquidPanel imports any server folders it finds in `~/SquidServers`. Add other locations or single servers under **Panel settings → Add servers**.
+2. Click **Create server** to make a new one, or let SquidPanel import existing server folders it finds in `~/SquidServers`. Add other locations under **Panel settings → Add servers**.
 3. Create accounts for friends under **Users & access**, and choose what each one can do on each server.
 
 > Want to try it without installing a service? Run `npm run build && npm start`.
