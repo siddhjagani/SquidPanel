@@ -2,7 +2,7 @@
   "name": "squidpanel",
   "version": "1.0.0",
   "description": "A self-hosted control panel for the Minecraft servers on your own machine: live console, sleep-when-empty, backups, mods, and per-friend permissions.",
-  "license": "Apache-2.0",
+  "license": "SEE LICENSE IN LICENSE",
   "private": true,
   "type": "module",
   "keywords": [

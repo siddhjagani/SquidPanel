@@ -242,7 +242,9 @@ scripts/           launchd service, Cloudflare tunnel, account recovery
 
 ## License
 
-SquidPanel is licensed under the [Apache License 2.0](LICENSE).
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
+
+SquidPanel is licensed under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) (`LicenseRef-MITNC-1.0`). See [the-shop/mitnc](https://github.com/the-shop/mitnc) for details.
 
 ---
 
